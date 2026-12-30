@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2027 台東跨年三天兩夜行程表（12/31 - 1/2）</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Leaflet 1.9.4 CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <!-- Google Fonts: Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            ocean: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              500: '#0ea5e9',
+              600: '#0284c7',
+              700: '#0369a1',
+              800: '#075985',
+            },
+            sun: {
+              50: '#fff7ed',
+              100: '#ffedd5',
+              400: '#fb923c',
+              500: '#f97316',
+              600: '#ea580c',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    body {
+      background-color: #f0f9ff;
+      background-image: radial-gradient(circle at top right, #ffedd5 0%, transparent 40%),
+                        radial-gradient(circle at bottom left, #e0f2fe 0%, transparent 45%);
+      background-attachment: fixed;
+    }
+    #mapCanvas {
+      height: 62vh;
+      min-height: 360px;
+      max-height: 620px;
+      width: 100%;
+      z-index: 1;
+    }
+    .leaflet-popup-content {
+      margin: 10px 12px;
+      font-family: "Noto Sans TC", system-ui, sans-serif;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen pb-24">
+
+  <!-- 頂部固定標頭區 -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-ocean-100 shadow-sm">
+    <div class="max-w-4xl mx-auto px-4 pt-3.5 pb-2">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sun-100 text-sun-600 mb-1">
+            🌊 2027 跨年之旅・自駕版
+          </span>
+          <h1 class="text-lg sm:text-xl font-bold text-ocean-800 tracking-tight leading-snug">
+            2027 台東跨年三天兩夜行程表（12/31 - 1/2）
+          </h1>
+        </div>
+        <button
+          id="resetBtn"
+          type="button"
+          class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 active:scale-95 transition"
+          title="重置為預設行程"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          重置
+        </button>
+      </div>
+
+      <!-- 進度統計列 -->
+      <div class="mt-2 flex items-center justify-between text-xs text-slate-500">
+        <span id="progressText">已完成 0 / 27 個地點</span>
+        <span id="saveStatus" class="inline-flex items-center gap-1 text-emerald-600 font-medium opacity-0 transition-opacity duration-300">
+          ✓ 已自動儲存
+        </span>
+      </div>
+      <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
+        <div id="progressBar" class="h-full bg-gradient-to-r from-ocean-500 to-sun-400 rounded-full transition-all duration-300" style="width: 0%;"></div>
+      </div>
+
+      <!-- 日期與地圖切換分頁 -->
+      <nav id="tabsNav" class="flex gap-2 overflow-x-auto no-scrollbar pt-3 pb-1 -mx-4 px-4" aria-label="行程分頁"></nav>
+    </div>
+  </header>
+
+  <!-- 主內容區 -->
+  <main class="max-w-4xl mx-auto px-4 pt-4 space-y-4">
+
+    <!-- Day 1 跨年晚會頂部提示 -->
+    <section id="nyeBanner" class="hidden rounded-2xl bg-gradient-to-r from-ocean-800 via-ocean-600 to-sun-500 text-white p-4 shadow-md">
+      <div class="flex items-start gap-3">
+        <div class="text-2xl shrink-0 leading-none mt-0.5">🎆</div>
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/20 text-white">重點活動</span>
+            <h2 class="text-sm sm:text-base font-bold">2027 台東跨年晚會「東漂去旅行」</h2>
+          </div>
+          <p class="text-xs sm:text-sm text-sky-50 leading-relaxed">
+            地點在<strong>台東市海濱公園（國際地標）</strong>，時間 <strong>12/31 17:30～1/1 01:00</strong>，交管請提早卡位並注意保暖。
+          </p>
+          <div class="flex flex-wrap gap-2 pt-0.5">
+            <button
+              type="button"
+              onclick="openGoogleMap('台東市海濱公園 國際地標')"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-ocean-800 hover:bg-sun-50 hover:text-sun-600 active:scale-95 transition shadow-sm"
+            >
+              開啟海濱公園地圖
+            </button>
+            <button
+              type="button"
+              onclick="switchTab('map')"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/15 text-white border border-white/30 hover:bg-white/25 active:scale-95 transition"
+            >
+              查看地圖分佈
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 地圖分佈區塊 -->
+    <section id="mapSection" class="hidden space-y-3">
+      <div class="bg-white/90 rounded-2xl p-3.5 shadow-sm border border-ocean-100 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-ocean-800">🗺️ 台東行程互動地圖分佈</h2>
+            <p class="text-xs text-slate-500">已標記台東火車站、海濱公園跨年會場與 27 個景點，點擊地標可看公休與導航。</p>
+          </div>
+          <button
+            type="button"
+            onclick="fitAllMapMarkers()"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-ocean-50 text-ocean-700 border border-ocean-200 hover:bg-ocean-100 transition"
+          >
+            重設視角
+          </button>
+        </div>
+
+        <!-- 區域篩選按鈕 -->
+        <div id="mapRegionButtons" class="flex flex-wrap gap-1.5"></div>
+
+        <!-- 圖例 -->
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600 pt-0.5">
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-900 inline-block"></span>火車站／跨年會場</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block"></span>市區</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>知本南王</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-lime-500 inline-block"></span>鹿野</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>池上</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-cyan-500 inline-block"></span>海線</span>
+        </div>
+      </div>
+
+      <div class="rounded-2xl overflow-hidden shadow-md border border-ocean-200 bg-white">
+        <div id="mapCanvas"></div>
+      </div>
+    </section>
+
+    <!-- 篩選工具列（列表分頁顯示） -->
+    <section id="filterBar" class="bg-white/85 backdrop-blur rounded-2xl p-3 shadow-sm border border-ocean-100 flex flex-wrap items-center gap-2">
+      <span class="text-xs font-semibold text-slate-500 mr-1">篩選：</span>
+      <select id="filterRegion" class="text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-ocean-500">
+        <option value="all">所有區域</option>
+        <option value="市區">市區</option>
+        <option value="知本南王">知本南王</option>
+        <option value="鹿野">鹿野</option>
+        <option value="池上">池上</option>
+        <option value="海線">海線</option>
+      </select>
+      <select id="filterCategory" class="text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-ocean-500">
+        <option value="all">所有分類</option>
+        <option value="美食">美食</option>
+        <option value="景點">景點</option>
+        <option value="咖啡廳">咖啡廳</option>
+        <option value="伴手禮">伴手禮</option>
+      </select>
+      <label class="inline-flex items-center gap-1.5 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5 cursor-pointer">
+        <input id="filterHolidayRisk" type="checkbox" class="rounded accent-rose-600" />
+        只看公休警示
+      </label>
+      <span id="countBadge" class="ml-auto text-xs font-semibold text-ocean-700 bg-ocean-50 px-2.5 py-1 rounded-full">
+        0 個地點
+      </span>
+    </section>
+
+    <!-- 行程卡片列表容器 -->
+    <section id="spotsContainer" class="space-y-4"></section>
+  </main>
+
+  <!-- 浮動新增自訂景點按鈕 -->
+  <button
+    id="openAddModalBtn"
+    type="button"
+    class="fixed bottom-5 right-5 z-40 inline-flex items-center gap-1.5 px-4 py-3 rounded-full bg-sun-500 hover:bg-sun-600 text-white font-bold text-sm shadow-lg shadow-sun-500/30 active:scale-95 transition"
+  >
+    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+    </svg>
+    新增自訂景點
+  </button>
+
+  <!-- 新增景點 Modal -->
+  <div id="addModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-ocean-800">新增自訂景點</h3>
+        <button id="closeAddModalBtn" type="button" class="p-1.5 rounded-full text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <form id="addSpotForm" class="space-y-3">
+        <div>
+          <label for="newName" class="block text-xs font-semibold text-slate-600 mb-1">景點名稱 *</label>
+          <input id="newName" type="text" required placeholder="例如：鐵花村音樂聚落" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-ocean-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="newRegion" class="block text-xs font-semibold text-slate-600 mb-1">區域</label>
+            <select id="newRegion" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+              <option value="市區">市區</option>
+              <option value="知本南王">知本南王</option>
+              <option value="鹿野">鹿野</option>
+              <option value="池上">池上</option>
+              <option value="海線">海線</option>
+            </select>
+          </div>
+          <div>
+            <label for="newCategory" class="block text-xs font-semibold text-slate-600 mb-1">分類</label>
+            <select id="newCategory" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+              <option value="美食">美食</option>
+              <option value="景點">景點</option>
+              <option value="咖啡廳">咖啡廳</option>
+              <option value="伴手禮">伴手禮</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="newDirection" class="block text-xs font-semibold text-slate-600 mb-1">方位與車程</label>
+            <input id="newDirection" type="text" placeholder="市區・約10-15分" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
+            <label for="newDay" class="block text-xs font-semibold text-slate-600 mb-1">安排天數</label>
+            <select id="newDay" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+              <option value="day1">Day 1 (12/31 四)</option>
+              <option value="day2">Day 2 (1/1 五)</option>
+              <option value="day3">Day 3 (1/2 六)</option>
+              <option value="unscheduled">未排程／口袋名單</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="newHours" class="block text-xs font-semibold text-slate-600 mb-1">公休／營業時間（選填）</label>
+          <input id="newHours" type="text" placeholder="例如：週二休 11:00-20:00" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+        </div>
+        <div>
+          <label for="newNote" class="block text-xs font-semibold text-slate-600 mb-1">備註（選填）</label>
+          <input id="newNote" type="text" placeholder="例如：預計時間、必點餐點" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+        </div>
+        <div class="pt-1 flex gap-2">
+          <button type="button" id="cancelAddBtn" class="flex-1 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">取消</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl text-sm font-semibold text-white bg-ocean-600 hover:bg-ocean-700">加入行程</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 自訂重置確認 Modal -->
+  <div id="resetModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl text-center space-y-3">
+      <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 mx-auto flex items-center justify-center text-xl">⚠️</div>
+      <h3 class="text-base font-bold text-slate-800">確定要重置行程嗎？</h3>
+      <p class="text-xs text-slate-500 leading-relaxed">
+        這會恢復成預設 27 筆清單，並清除你新增的景點、備註、天數調整與勾選狀態。
+      </p>
+      <div class="pt-1 flex gap-2">
+        <button id="cancelResetBtn" type="button" class="flex-1 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">先不要</button>
+        <button id="confirmResetBtn" type="button" class="flex-1 py-2.5 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700">確定重置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-800 text-white text-xs font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-300"></div>
+
+  <!-- Leaflet 1.9.4 JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <script>
+    const STORAGE_KEY = 'taitung_trip_2027_v2';
+
+    const LANDMARKS = [
+      {
+        name: '台東火車站',
+        lat: 22.7935,
+        lng: 121.1232,
+        region: '交通樞紐',
+        info: '住宿與租車起點・市區西北側'
+      },
+      {
+        name: '海濱公園跨年會場（國際地標）',
+        lat: 22.7485,
+        lng: 121.1610,
+        region: '跨年主場',
+        info: '2027 台東跨年晚會 12/31 17:30～1/1 01:00'
+      }
+    ];
+
+    const TABS = [
+      { id: 'overview', label: '總覽', subtitle: '依天數檢視全部 27 個地點與公休警示' },
+      { id: 'map', label: '地圖分佈', subtitle: '互動式分區座標與導航' },
+      { id: 'day1', label: 'Day 1 (12/31 四)', subtitle: '市區補給與跨年主場（避開榕樹下週四休）' },
+      { id: 'day2', label: 'Day 2 (1/1 五)', subtitle: '縱谷北上：池上＋鹿野自駕線' },
+      { id: 'day3', label: 'Day 3 (1/2 六)', subtitle: '南郊知本收尾（避開阿山哥週六休）' },
+      { id: 'unscheduled', label: '未排程／口袋名單', subtitle: '海線與市區彈性備案' }
+    ];
+
+    const DAY_LABELS = {
+      day1: 'Day 1 (12/31 四)',
+      day2: 'Day 2 (1/1 五)',
+      day3: 'Day 3 (1/2 六)',
+      unscheduled: '未排程／口袋名單'
+    };
+
+    const DEFAULT_SPOTS = [
+      { id: 's1', name: '阿鋐炸雞-正氣店', region: '市區', category: '美食', direction: '市區・約12-15分', hours: '週二休 11:00-23:00', lat: 22.7563, lng: 121.1481, day: 'day1', note: '', done: false },
+      { id: 's2', name: '秒殺水煎包', region: '市區', category: '美食', direction: '市區・約12-15分', hours: '限早場 05:40-10:00 (週日休)', lat: 22.7548, lng: 121.1476, day: 'day1', note: '', done: false },
+      { id: 's3', name: '初。幸福現烤甜甜圈', region: '市區', category: '美食', direction: '市區・約12-15分', hours: '14:30-18:00 售完為止', lat: 22.7575, lng: 121.1462, day: 'day1', note: '', done: false },
+      { id: 's4', name: '黃記蔥油餅《海邊店》', region: '市區', category: '美食', direction: '市區/海邊・約15分', hours: '14:00-售完 (跨年會場旁)', lat: 22.7511, lng: 121.1585, day: 'day1', note: '', done: false },
+      { id: 's5', name: '阿山哥臭豆腐 - 南王店', region: '知本南王', category: '美食', direction: '北郊/近車站・約5-8分', hours: '⚠️ 週六公休 15:00-20:00', lat: 22.7852, lng: 121.1147, day: 'day1', note: '', done: false },
+      { id: 's6', name: '陳記麻糬', region: '市區', category: '伴手禮', direction: '市區・約12-15分', hours: '06:30-18:00', lat: 22.7578, lng: 121.1520, day: 'day1', note: '', done: false },
+      { id: 's7', name: '池上便當全美行', region: '池上', category: '美食', direction: '北邊・約60-70分', hours: '每日 06:30-21:00', lat: 23.1264, lng: 121.2191, day: 'day2', note: '', done: false },
+      { id: 's8', name: '池上福原豆腐店', region: '池上', category: '美食', direction: '北邊・約60-70分', hours: '約10:00起營業', lat: 23.1235, lng: 121.2170, day: 'day2', note: '', done: false },
+      { id: 's9', name: '大池豆皮店', region: '池上', category: '美食', direction: '北邊・約60-70分', hours: '週三休 07:00-18:00 (易售完)', lat: 23.1189, lng: 121.2163, day: 'day2', note: '', done: false },
+      { id: 's10', name: '好煎炸 Goodfrying', region: '池上', category: '美食', direction: '北邊・約60-70分', hours: '11:30-18:30 (不定休)', lat: 23.1242, lng: 121.2145, day: 'day2', note: '', done: false },
+      { id: 's11', name: '鹿野高台', region: '鹿野', category: '景點', direction: '北邊・約35-45分', hours: '24小時開放', lat: 22.9158, lng: 121.1235, day: 'day2', note: '', done: false },
+      { id: 's12', name: '天來茶園-鹿野高台', region: '鹿野', category: '美食', direction: '北邊・約35-45分', hours: '麵店限 10:00-14:00 (週一休)', lat: 22.9175, lng: 121.1248, day: 'day2', note: '', done: false },
+      { id: 's13', name: '春一枝鹿野76水果冰棒公園', region: '鹿野', category: '景點', direction: '北邊・約35-45分', hours: '每日 09:00起', lat: 22.9120, lng: 121.1258, day: 'day2', note: '', done: false },
+      { id: 's14', name: '拉法鋼琴咖啡屋', region: '鹿野', category: '咖啡廳', direction: '北邊・約35-45分', hours: '⚠️ 週二三四休 (五六開 11-17)', lat: 22.9055, lng: 121.1322, day: 'day2', note: '', done: false },
+      { id: 's15', name: '星星部落景觀咖啡', region: '知本南王', category: '咖啡廳', direction: '北郊山坡・約15-20分', hours: '18:00-01:30 (不定休)', lat: 22.8012, lng: 121.0885, day: 'day3', note: '', done: false },
+      { id: 's16', name: '知本山上有家麵包店', region: '知本南王', category: '美食', direction: '南邊・約20-30分', hours: '建議預約 10/12-16 (一二休)', lat: 22.6952, lng: 121.0315, day: 'day3', note: '', done: false },
+      { id: 's17', name: '林道咖啡烘豆工作室 LEADING COFFEE', region: '知本南王', category: '咖啡廳', direction: '南邊・約20-30分', hours: '預約優先 (週六早9-11:30/午13-17)', lat: 22.6975, lng: 121.0320, day: 'day3', note: '', done: false },
+      { id: 's18', name: '台東縣農會供銷部-東遊季採集館', region: '知本南王', category: '伴手禮', direction: '南邊・約20-30分', hours: '週一休 11:00-19:30', lat: 22.6915, lng: 121.0345, day: 'day3', note: '', done: false },
+      { id: 's19', name: '溫泉忠義堂', region: '知本南王', category: '景點', direction: '南邊・約25-30分', hours: '07:30-20:00', lat: 22.6880, lng: 121.0152, day: 'day3', note: '', done: false },
+      { id: 's20', name: '榕樹下米苔目*小滿雨生', region: '市區', category: '美食', direction: '市區・約12-15分', hours: '⚠️ 週四公休 10:30-14:30/16:30-19:30', lat: 22.7554, lng: 121.1489, day: 'day3', note: '', done: false },
+      { id: 's21', name: '江賢二藝術園區 Paul Chiang Art Center', region: '海線', category: '景點', direction: '東北/海線・約35-45分', hours: '建議線上預約 (週二休 10-17)', lat: 22.9125, lng: 121.2485, day: 'unscheduled', note: '', done: false },
+      { id: 's22', name: '藍色海灣', region: '海線', category: '景點', direction: '東北/海線・約35-45分', hours: '週二三休 11:00-17:00', lat: 22.9310, lng: 121.2680, day: 'unscheduled', note: '', done: false },
+      { id: 's23', name: '東河包子', region: '海線', category: '美食', direction: '東北/海線・約45-50分', hours: '06:00-20:00 (售完為止)', lat: 22.9718, lng: 121.3005, day: 'unscheduled', note: '', done: false },
+      { id: 's24', name: '三仙台', region: '海線', category: '景點', direction: '東北/最遠・約65-75分', hours: '全日開放 (距離較遠)', lat: 23.1246, lng: 121.4182, day: 'unscheduled', note: '', done: false },
+      { id: 's25', name: '好漁日鬼頭刀魚主題餐廳', region: '市區', category: '美食', direction: '市區・約12-15分', hours: '週三休 11:30-20:00', lat: 22.7610, lng: 121.1415, day: 'unscheduled', note: '', done: false },
+      { id: 's26', name: '隱山茶道總店', region: '市區', category: '咖啡廳', direction: '市區・約12-15分', hours: '08:30-23:00', lat: 22.7568, lng: 121.1468, day: 'unscheduled', note: '', done: false },
+      { id: 's27', name: '貴族世家-台東店', region: '市區', category: '美食', direction: '市區・約12-15分', hours: '每日 11:00-21:00', lat: 22.7525, lng: 121.1395, day: 'unscheduled', note: '', done: false }
+    ];
+
+    const REGION_COLORS = {
+      '市區': '#0ea5e9',
+      '知本南王': '#10b981',
+      '鹿野': '#84cc16',
+      '池上': '#f59e0b',
+      '海線': '#06b6d4'
+    };
+
+    const REGION_BADGES = {
+      '市區': 'bg-sky-100 text-sky-800 border-sky-200',
+      '知本南王': 'bg-emerald-100 text-emerald-800 border-emerald-200',
+      '鹿野': 'bg-lime-100 text-lime-800 border-lime-200',
+      '池上': 'bg-amber-100 text-amber-800 border-amber-200',
+      '海線': 'bg-cyan-100 text-cyan-800 border-cyan-200'
+    };
+
+    const CATEGORY_BADGES = {
+      '美食': 'bg-orange-100 text-orange-700 border-orange-200',
+      '景點': 'bg-indigo-100 text-indigo-700 border-indigo-200',
+      '咖啡廳': 'bg-yellow-100 text-yellow-800 border-yellow-200',
+      '伴手禮': 'bg-pink-100 text-pink-700 border-pink-200'
+    };
+
+    let spots = loadSpots();
+    let activeTab = 'overview';
+    let filterRegion = 'all';
+    let filterCategory = 'all';
+    let onlyHolidayRisk = false;
+    let mapRegionFilter = 'all';
+    let leafletMap = null;
+    let markerLayerGroup = null;
+    let saveTimer = null;
+
+    function loadSpots() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {
+        console.warn('LocalStorage 讀取失敗：', e);
+      }
+      return JSON.parse(JSON.stringify(DEFAULT_SPOTS));
+    }
+
+    function saveSpots() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(spots));
+        const el = document.getElementById('saveStatus');
+        el.classList.remove('opacity-0');
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => el.classList.add('opacity-0'), 1500);
+      } catch (e) {
+        console.warn('LocalStorage 儲存失敗：', e);
+      }
+    }
+
+    function isHolidayConflict(spot) {
+      const h = spot.hours || '';
+      if (h.includes('⚠️')) return true;
+      if (spot.day === 'day1' && (h.includes('週四') || h.includes('四休'))) return true;
+      if (spot.day === 'day2' && (h.includes('週五') || h.includes('五開') === false && h.includes('五休'))) return true;
+      if (spot.day === 'day3' && (h.includes('週六') || h.includes('六休'))) return true;
+      return false;
+    }
+
+    function openGoogleMap(name) {
+      const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name + ' 台東')}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str || '';
+      return div.innerHTML;
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      setTimeout(() => toast.classList.add('opacity-0'), 2000);
+    }
+
+    function updateProgress() {
+      const total = spots.length;
+      const done = spots.filter(s => s.done).length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      document.getElementById('progressText').textContent = `已完成 ${done} / ${total} 個地點`;
+      document.getElementById('progressBar').style.width = `${pct}%`;
+    }
+
+    function renderTabs() {
+      const nav = document.getElementById('tabsNav');
+      nav.innerHTML = TABS.map(tab => {
+        const isActive = activeTab === tab.id;
+        const countBadge = tab.id === 'map'
+          ? '📍'
+          : (tab.id === 'overview' ? spots.length : spots.filter(s => s.day === tab.id).length);
+        return `
+          <button
+            type="button"
+            onclick="switchTab('${tab.id}')"
+            class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition active:scale-95 ${
+              isActive
+                ? 'bg-ocean-600 text-white shadow-sm'
+                : 'bg-slate-100 text-slate-600 hover:bg-ocean-50 hover:text-ocean-700'
+            }"
+          >
+            <span>${tab.label}</span>
+            <span class="px-1.5 py-0.5 rounded-full text-[10px] ${
+              isActive ? 'bg-white/25 text-white' : 'bg-white text-slate-500'
+            }">${countBadge}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function switchTab(tabId) {
+      activeTab = tabId;
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (tabId === 'map') {
+        setTimeout(() => {
+          initOrUpdateMap();
+          if (leafletMap) leafletMap.invalidateSize();
+        }, 120);
+      }
+    }
+
+    function createSpotCardHtml(spot) {
+      const conflict = isHolidayConflict(spot);
+      const regionCls = REGION_BADGES[spot.region] || 'bg-slate-100 text-slate-700 border-slate-200';
+      const catCls = CATEGORY_BADGES[spot.category] || 'bg-slate-100 text-slate-700 border-slate-200';
+      const hoursCls = conflict
+        ? 'bg-rose-50 text-rose-700 border-rose-300 font-semibold'
+        : 'bg-amber-50 text-amber-800 border-amber-200';
+      const doneCard = spot.done ? 'opacity-65 bg-slate-50/90' : 'bg-white';
+      const doneTitle = spot.done ? 'line-through text-slate-400' : 'text-slate-800';
+      const jsName = JSON.stringify(spot.name).replace(/"/g, '&quot;');
+
+      return `
+        <article class="rounded-2xl p-4 shadow-sm border ${conflict ? 'border-rose-200' : 'border-ocean-100/80'} ${doneCard} transition">
+          <div class="flex items-start gap-3">
+            <button
+              type="button"
+              onclick="toggleDone('${spot.id}')"
+              aria-label="標記已完成"
+              class="mt-0.5 shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center transition ${
+                spot.done ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 bg-white hover:border-ocean-500'
+              }"
+            >
+              ${spot.done ? '✓' : ''}
+            </button>
+            <div class="flex-1 min-w-0 space-y-2.5">
+              <div>
+                <h3 class="text-sm sm:text-base font-bold leading-snug ${doneTitle}">${escapeHtml(spot.name)}</h3>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border ${regionCls}">${escapeHtml(spot.region)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border ${catCls}">${escapeHtml(spot.category)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                    🧭 ${escapeHtml(spot.direction || '台東市區')}
+                  </span>
+                </div>
+                ${spot.hours ? `
+                  <div class="mt-1.5">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] border ${hoursCls}">
+                      ${conflict ? '🚨 ' : '🕒 '}${escapeHtml(spot.hours)}
+                    </span>
+                  </div>
+                ` : ''}
+              </div>
+
+              <textarea
+                rows="1"
+                placeholder="新增備註（如預計時間、訂位代號、必點）..."
+                oninput="updateNote('${spot.id}', this.value)"
+                class="w-full text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:bg-white focus:ring-2 focus:ring-ocean-400 resize-none"
+              >${escapeHtml(spot.note || '')}</textarea>
+
+              <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onclick="openGoogleMap(${jsName})"
+                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-ocean-50 text-ocean-700 border border-ocean-200 hover:bg-ocean-600 hover:text-white transition"
+                >
+                  開啟 Google 地圖
+                </button>
+                <select
+                  onchange="moveSpotDay('${spot.id}', this.value)"
+                  class="ml-auto text-xs font-medium bg-sun-50 text-sun-700 border border-sun-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-sun-400"
+                >
+                  <option value="day1" ${spot.day === 'day1' ? 'selected' : ''}>Day 1 (12/31 四)</option>
+                  <option value="day2" ${spot.day === 'day2' ? 'selected' : ''}>Day 2 (1/1 五)</option>
+                  <option value="day3" ${spot.day === 'day3' ? 'selected' : ''}>Day 3 (1/2 六)</option>
+                  <option value="unscheduled" ${spot.day === 'unscheduled' ? 'selected' : ''}>未排程／口袋名單</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderSpots() {
+      const nyeBanner = document.getElementById('nyeBanner');
+      const mapSection = document.getElementById('mapSection');
+      const filterBar = document.getElementById('filterBar');
+      const container = document.getElementById('spotsContainer');
+
+      nyeBanner.classList.toggle('hidden', !(activeTab === 'overview' || activeTab === 'day1'));
+      mapSection.classList.toggle('hidden', activeTab !== 'map');
+      filterBar.classList.toggle('hidden', activeTab === 'map');
+
+      if (activeTab === 'map') {
+        container.innerHTML = '';
+        return;
+      }
+
+      const filtered = spots.filter(s => {
+        const matchTab = activeTab === 'overview' || s.day === activeTab;
+        const matchRegion = filterRegion === 'all' || s.region === filterRegion;
+        const matchCat = filterCategory === 'all' || s.category === filterCategory;
+        const matchRisk = !onlyHolidayRisk || isHolidayConflict(s);
+        return matchTab && matchRegion && matchCat && matchRisk;
+      });
+
+      document.getElementById('countBadge').textContent = `${filtered.length} 個地點`;
+
+      if (!filtered.length) {
+        container.innerHTML = `
+          <div class="bg-white/85 rounded-2xl p-8 text-center border border-dashed border-ocean-200">
+            <div class="text-3xl mb-2">🗺️</div>
+            <p class="text-sm font-semibold text-slate-600">目前沒有符合篩選條件的地點</p>
+            <p class="text-xs text-slate-400 mt-1">試著清除篩選或點擊右下角新增自訂景點。</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (activeTab === 'overview') {
+        const groups = TABS.filter(t => !['overview', 'map'].includes(t.id));
+        container.innerHTML = groups.map(g => {
+          const items = filtered.filter(s => s.day === g.id);
+          if (!items.length) return '';
+          return `
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between pt-2">
+                <div>
+                  <h2 class="text-base font-bold text-ocean-800">${g.label}</h2>
+                  <p class="text-xs text-slate-500">${g.subtitle}</p>
+                </div>
+                <button type="button" onclick="switchTab('${g.id}')" class="text-xs font-semibold text-ocean-600 hover:underline">單獨檢視 →</button>
+              </div>
+              <div class="space-y-3">${items.map(createSpotCardHtml).join('')}</div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        const tabMeta = TABS.find(t => t.id === activeTab);
+        container.innerHTML = `
+          <div class="pt-1 pb-0.5">
+            <h2 class="text-base font-bold text-ocean-800">${tabMeta.label}</h2>
+            <p class="text-xs text-slate-500">${tabMeta.subtitle}</p>
+          </div>
+          <div class="space-y-3">${filtered.map(createSpotCardHtml).join('')}</div>
+        `;
+      }
+    }
+
+    function renderMapRegionButtons() {
+      const regions = ['all', '市區', '知本南王', '鹿野', '池上', '海線'];
+      const wrap = document.getElementById('mapRegionButtons');
+      wrap.innerHTML = regions.map(r => {
+        const active = mapRegionFilter === r;
+        const label = r === 'all' ? '全部區域 (27)' : r;
+        return `
+          <button
+            type="button"
+            onclick="setMapRegion('${r}')"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+              active ? 'bg-sun-500 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-ocean-50 hover:text-ocean-700'
+            }"
+          >${label}</button>
+        `;
+      }).join('');
+    }
+
+    function setMapRegion(region) {
+      mapRegionFilter = region;
+      renderMapRegionButtons();
+      initOrUpdateMap();
+    }
+
+    function initOrUpdateMap() {
+      if (typeof L === 'undefined') return;
+      if (!leafletMap) {
+        leafletMap = L.map('mapCanvas').setView([22.84, 121.16], 10);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 18,
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(leafletMap);
+        markerLayerGroup = L.layerGroup().addTo(leafletMap);
+      }
+
+      markerLayerGroup.clearLayers();
+      const bounds = [];
+
+      // 標記火車站與跨年會場
+      LANDMARKS.forEach(lm => {
+        const marker = L.circleMarker([lm.lat, lm.lng], {
+          radius: 10,
+          fillColor: '#0f172a',
+          color: '#ffffff',
+          weight: 2.5,
+          opacity: 1,
+          fillOpacity: 0.95
+        }).addTo(markerLayerGroup);
+
+        marker.bindPopup(`
+          <div class="space-y-1 min-w-[180px]">
+            <div class="text-xs font-bold text-slate-900">★ ${escapeHtml(lm.name)}</div>
+            <div class="text-[11px] text-slate-500">${escapeHtml(lm.info)}</div>
+            <button type="button" onclick="openGoogleMap(${JSON.stringify(lm.name).replace(/"/g, '&quot;')})" class="mt-1 px-2.5 py-1 rounded-lg bg-ocean-600 text-white text-[11px] font-semibold">開啟導航</button>
+          </div>
+        `);
+        bounds.push([lm.lat, lm.lng]);
+      });
+
+      // 標記 27 個景點
+      const visibleSpots = spots.filter(s =>
+        typeof s.lat === 'number' && typeof s.lng === 'number' &&
+        (mapRegionFilter === 'all' || s.region === mapRegionFilter)
+      );
+
+      visibleSpots.forEach(spot => {
+        const color = REGION_COLORS[spot.region] || '#0284c7';
+        const marker = L.circleMarker([spot.lat, spot.lng], {
+          radius: 7.5,
+          fillColor: color,
+          color: '#ffffff',
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.92
+        }).addTo(markerLayerGroup);
+
+        const dayLabel = DAY_LABELS[spot.day] || spot.day;
+        const jsName = JSON.stringify(spot.name).replace(/"/g, '&quot;');
+        marker.bindPopup(`
+          <div class="space-y-1 min-w-[200px]">
+            <div class="text-xs font-bold text-slate-900">${escapeHtml(spot.name)}</div>
+            <div class="text-[11px] text-slate-600">${escapeHtml(spot.region)}・${escapeHtml(spot.direction || '')}</div>
+            <div class="text-[11px] ${isHolidayConflict(spot) ? 'text-rose-600 font-semibold' : 'text-amber-700'}">${escapeHtml(spot.hours || '')}</div>
+            <div class="text-[11px] text-ocean-700 font-medium">安排：${escapeHtml(dayLabel)}</div>
+            <button type="button" onclick="openGoogleMap(${jsName})" class="mt-1 px-2.5 py-1 rounded-lg bg-ocean-600 text-white text-[11px] font-semibold">Google 地圖導航</button>
+          </div>
+        `);
+        bounds.push([spot.lat, spot.lng]);
+      });
+
+      if (bounds.length > 0) {
+        leafletMap.fitBounds(bounds, { padding: [32, 32] });
+      }
+    }
+
+    function fitAllMapMarkers() {
+      mapRegionFilter = 'all';
+      renderMapRegionButtons();
+      initOrUpdateMap();
+    }
+
+    function toggleDone(id) {
+      const target = spots.find(s => s.id === id);
+      if (target) {
+        target.done = !target.done;
+        saveSpots();
+        renderAll();
+      }
+    }
+
+    function updateNote(id, value) {
+      const target = spots.find(s => s.id === id);
+      if (target) {
+        target.note = value;
+        saveSpots();
+      }
+    }
+
+    function moveSpotDay(id, newDay) {
+      const target = spots.find(s => s.id === id);
+      if (target && target.day !== newDay) {
+        target.day = newDay;
+        saveSpots();
+        renderAll();
+        showToast(`已移動至「${DAY_LABELS[newDay] || newDay}」`);
+      }
+    }
+
+    document.getElementById('filterRegion').addEventListener('change', e => {
+      filterRegion = e.target.value;
+      renderSpots();
+    });
+    document.getElementById('filterCategory').addEventListener('change', e => {
+      filterCategory = e.target.value;
+      renderSpots();
+    });
+    document.getElementById('filterHolidayRisk').addEventListener('change', e => {
+      onlyHolidayRisk = e.target.checked;
+      renderSpots();
+    });
+
+    // 新增景點 Modal
+    const addModal = document.getElementById('addModal');
+    document.getElementById('openAddModalBtn').addEventListener('click', () => {
+      document.getElementById('newDay').value = ['day1', 'day2', 'day3', 'unscheduled'].includes(activeTab) ? activeTab : 'day1';
+      addModal.classList.remove('hidden');
+      addModal.classList.add('flex');
+    });
+    const closeAddModal = () => {
+      addModal.classList.add('hidden');
+      addModal.classList.remove('flex');
+      document.getElementById('addSpotForm').reset();
+    };
+    document.getElementById('closeAddModalBtn').addEventListener('click', closeAddModal);
+    document.getElementById('cancelAddBtn').addEventListener('click', closeAddModal);
+    addModal.addEventListener('click', e => { if (e.target === addModal) closeAddModal(); });
+
+    document.getElementById('addSpotForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = document.getElementById('newName').value.trim();
+      if (!name) return;
+      const region = document.getElementById('newRegion').value;
+      const coords = {
+        '市區': [22.756, 121.148],
+        '知本南王': [22.70, 121.035],
+        '鹿野': [22.915, 121.125],
+        '池上': [23.123, 121.217],
+        '海線': [22.93, 121.265]
+      }[region] || [22.756, 121.148];
+
+      spots.unshift({
+        id: 'custom_' + Date.now(),
+        name,
+        region,
+        category: document.getElementById('newCategory').value,
+        direction: document.getElementById('newDirection').value.trim() || `${region}・自訂`,
+        hours: document.getElementById('newHours').value.trim(),
+        lat: coords[0],
+        lng: coords[1],
+        day: document.getElementById('newDay').value,
+        note: document.getElementById('newNote').value.trim(),
+        done: false
+      });
+      saveSpots();
+      closeAddModal();
+      renderAll();
+      showToast(`已新增「${name}」`);
+    });
+
+    // 重置 Modal
+    const resetModal = document.getElementById('resetModal');
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      resetModal.classList.remove('hidden');
+      resetModal.classList.add('flex');
+    });
+    const closeResetModal = () => {
+      resetModal.classList.add('hidden');
+      resetModal.classList.remove('flex');
+    };
+    document.getElementById('cancelResetBtn').addEventListener('click', closeResetModal);
+    document.getElementById('confirmResetBtn').addEventListener('click', () => {
+      spots = JSON.parse(JSON.stringify(DEFAULT_SPOTS));
+      saveSpots();
+      closeResetModal();
+      renderAll();
+      if (activeTab === 'map') initOrUpdateMap();
+      showToast('已重置為預設 27 筆行程');
+    });
+    resetModal.addEventListener('click', e => { if (e.target === resetModal) closeResetModal(); });
+
+    function renderAll() {
+      updateProgress();
+      renderTabs();
+      renderMapRegionButtons();
+      renderSpots();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>
