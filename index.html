@@ -13,6 +13,8 @@
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
     crossorigin=""
   />
+  <!-- SortableJS 1.15.2 (拖曳手柄排序) -->
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
   <!-- Google Fonts: Noto Sans TC -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -368,8 +370,8 @@
       { id: 's11', name: '鹿野高台', region: '鹿野', category: '景點', direction: '北邊・約35-45分', hours: '24小時開放', lat: 22.9158, lng: 121.1235, day: 'day2', note: '', done: false },
       { id: 's12', name: '天來茶園-鹿野高台', region: '鹿野', category: '美食', direction: '北邊・約35-45分', hours: '麵店限 10:00-14:00 (週一休)', lat: 22.9175, lng: 121.1248, day: 'day2', note: '', done: false },
       { id: 's13', name: '春一枝鹿野76水果冰棒公園', region: '鹿野', category: '景點', direction: '北邊・約35-45分', hours: '每日 09:00起', lat: 22.9120, lng: 121.1258, day: 'day2', note: '', done: false },
-      { id: 's14', name: '拉法鋼琴咖啡屋', region: '鹿野', category: '咖啡廳', direction: '北邊・約35-45分', hours: '⚠️ 週二三四休 (五六開 11-17)', lat: 22.9055, lng: 121.1322, day: 'day2', note: '', done: false },
-      { id: 's15', name: '星星部落景觀咖啡', region: '知本南王', category: '咖啡廳', direction: '北郊山坡・約15-20分', hours: '18:00-01:30 (不定休)', lat: 22.8012, lng: 121.0885, day: 'day3', note: '', done: false },
+      { id: 's14', name: '拉法鋼琴咖啡屋', region: '鹿野', category: '咖啡廳', direction: '北邊・約35-45分', hours: '週二三四休 (五六開 11-17)', lat: 22.9055, lng: 121.1322, day: 'day2', note: '', done: false },
+      { id: 's15', name: '星星部落景觀咖啡', region: '知本南王', category: '咖啡廳', direction: '北郊山坡・約15-20分', hours: '18:00-01:30 (不定休)', lat: 22.8012, lng: 121.0885, day: 'day2', note: '', done: false },
       { id: 's16', name: '知本山上有家麵包店', region: '知本南王', category: '美食', direction: '南邊・約20-30分', hours: '建議預約 10/12-16 (一二休)', lat: 22.6952, lng: 121.0315, day: 'day3', note: '', done: false },
       { id: 's17', name: '林道咖啡烘豆工作室 LEADING COFFEE', region: '知本南王', category: '咖啡廳', direction: '南邊・約20-30分', hours: '預約優先 (週六早9-11:30/午13-17)', lat: 22.6975, lng: 121.0320, day: 'day3', note: '', done: false },
       { id: 's18', name: '台東縣農會供銷部-東遊季採集館', region: '知本南王', category: '伴手禮', direction: '南邊・約20-30分', hours: '週一休 11:00-19:30', lat: 22.6915, lng: 121.0345, day: 'day3', note: '', done: false },
@@ -415,6 +417,7 @@
     let mapRegionFilter = 'all';
     let leafletMap = null;
     let markerLayerGroup = null;
+    let sortableInstances = [];
     let saveTimer = null;
 
     function loadSpots() {
@@ -422,7 +425,9 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed;
+          }
         }
       } catch (e) {
         console.warn('LocalStorage 讀取失敗：', e);
@@ -515,25 +520,39 @@
       }
     }
 
-    function createSpotCardHtml(spot) {
+    function createSpotCardHtml(spot, showHandle = true) {
       const conflict = isHolidayConflict(spot);
+      const h = spot.hours || '';
+      const isShortOrReserve = h.includes('預約') || h.includes('限') || h.includes('售完') || h.includes('不定休');
       const regionCls = REGION_BADGES[spot.region] || 'bg-slate-100 text-slate-700 border-slate-200';
       const catCls = CATEGORY_BADGES[spot.category] || 'bg-slate-100 text-slate-700 border-slate-200';
       const hoursCls = conflict
         ? 'bg-rose-50 text-rose-700 border-rose-300 font-semibold'
-        : 'bg-amber-50 text-amber-800 border-amber-200';
+        : isShortOrReserve
+          ? 'bg-amber-50 text-amber-800 border-amber-200 font-medium'
+          : 'bg-emerald-50 text-emerald-700 border-emerald-200';
       const doneCard = spot.done ? 'opacity-65 bg-slate-50/90' : 'bg-white';
       const doneTitle = spot.done ? 'line-through text-slate-400' : 'text-slate-800';
       const jsName = JSON.stringify(spot.name).replace(/"/g, '&quot;');
 
       return `
-        <article class="rounded-2xl p-4 shadow-sm border ${conflict ? 'border-rose-200' : 'border-ocean-100/80'} ${doneCard} transition">
-          <div class="flex items-start gap-3">
+        <article data-id="${spot.id}" class="rounded-2xl p-3.5 sm:p-4 shadow-sm border ${conflict ? 'border-rose-200' : 'border-ocean-100/80'} ${doneCard} transition">
+          <div class="flex items-start gap-2.5 sm:gap-3">
+            ${showHandle ? `
+              <button
+                type="button"
+                class="drag-handle mt-0.5 -ml-1 shrink-0 w-8 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-ocean-600 hover:bg-ocean-50 cursor-grab active:cursor-grabbing touch-none select-none"
+                title="按住拖曳調整順序"
+                aria-label="按住拖曳調整順序"
+              >
+                <span class="text-xl leading-none font-bold">≡</span>
+              </button>
+            ` : ''}
             <button
               type="button"
               onclick="toggleDone('${spot.id}')"
               aria-label="標記已完成"
-              class="mt-0.5 shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center transition ${
+              class="mt-1.5 shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center transition ${
                 spot.done ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 bg-white hover:border-ocean-500'
               }"
             >
@@ -552,7 +571,7 @@
                 ${spot.hours ? `
                   <div class="mt-1.5">
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] border ${hoursCls}">
-                      ${conflict ? '🚨 ' : '🕒 '}${escapeHtml(spot.hours)}
+                      ${conflict ? '🚨 ' : isShortOrReserve ? '⚠️ ' : '🕒 '}${escapeHtml(spot.hours)}
                     </span>
                   </div>
                 ` : ''}
@@ -589,6 +608,56 @@
       `;
     }
 
+    function destroySortables() {
+      sortableInstances.forEach(inst => inst.destroy());
+      sortableInstances = [];
+    }
+
+    function initSortables() {
+      destroySortables();
+      if (typeof Sortable === 'undefined') return;
+      document.querySelectorAll('.sortable-list').forEach(el => {
+        const dayKey = el.getAttribute('data-day');
+        const inst = Sortable.create(el, {
+          handle: '.drag-handle',
+          animation: 150,
+          ghostClass: 'opacity-40',
+          chosenClass: 'ring-2',
+          onEnd: () => {
+            const orderedIds = Array.from(el.querySelectorAll('article[data-id]')).map(card => card.getAttribute('data-id'));
+            reorderDaySpots(dayKey, orderedIds);
+          }
+        });
+        sortableInstances.push(inst);
+      });
+    }
+
+    function reorderDaySpots(dayKey, orderedIds) {
+      const idSet = new Set(orderedIds);
+      const daySpotMap = new Map(spots.filter(s => s.day === dayKey).map(s => [s.id, s]));
+      const reorderedSubset = orderedIds.map(id => daySpotMap.get(id)).filter(Boolean);
+      const remainingDaySpots = spots.filter(s => s.day === dayKey && !idSet.has(s.id));
+      const newDayList = [...reorderedSubset, ...remainingDaySpots];
+
+      let inserted = false;
+      const updated = [];
+      spots.forEach(s => {
+        if (s.day === dayKey) {
+          if (!inserted) {
+            updated.push(...newDayList);
+            inserted = true;
+          }
+        } else {
+          updated.push(s);
+        }
+      });
+      if (!inserted) updated.push(...newDayList);
+
+      spots = updated;
+      saveSpots();
+      showToast('已更新景點順序並自動儲存');
+    }
+
     function renderSpots() {
       const nyeBanner = document.getElementById('nyeBanner');
       const mapSection = document.getElementById('mapSection');
@@ -600,6 +669,7 @@
       filterBar.classList.toggle('hidden', activeTab === 'map');
 
       if (activeTab === 'map') {
+        destroySortables();
         container.innerHTML = '';
         return;
       }
@@ -615,6 +685,7 @@
       document.getElementById('countBadge').textContent = `${filtered.length} 個地點`;
 
       if (!filtered.length) {
+        destroySortables();
         container.innerHTML = `
           <div class="bg-white/85 rounded-2xl p-8 text-center border border-dashed border-ocean-200">
             <div class="text-3xl mb-2">🗺️</div>
@@ -639,20 +710,27 @@
                 </div>
                 <button type="button" onclick="switchTab('${g.id}')" class="text-xs font-semibold text-ocean-600 hover:underline">單獨檢視 →</button>
               </div>
-              <div class="space-y-3">${items.map(createSpotCardHtml).join('')}</div>
+              <div class="space-y-3 sortable-list" data-day="${g.id}">${items.map(s => createSpotCardHtml(s, true)).join('')}</div>
             </div>
           `;
         }).join('');
       } else {
         const tabMeta = TABS.find(t => t.id === activeTab);
         container.innerHTML = `
-          <div class="pt-1 pb-0.5">
-            <h2 class="text-base font-bold text-ocean-800">${tabMeta.label}</h2>
-            <p class="text-xs text-slate-500">${tabMeta.subtitle}</p>
+          <div class="pt-1 pb-0.5 flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-ocean-800">${tabMeta.label}</h2>
+              <p class="text-xs text-slate-500">${tabMeta.subtitle}</p>
+            </div>
+            <span class="shrink-0 text-[11px] font-medium text-ocean-700 bg-ocean-50 border border-ocean-200 px-2.5 py-1 rounded-full">
+              按住 ≡ 可拖曳排序
+            </span>
           </div>
-          <div class="space-y-3">${filtered.map(createSpotCardHtml).join('')}</div>
+          <div class="space-y-3 sortable-list" data-day="${activeTab}">${filtered.map(s => createSpotCardHtml(s, true)).join('')}</div>
         `;
       }
+
+      initSortables();
     }
 
     function renderMapRegionButtons() {
